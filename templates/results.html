@@ -1,0 +1,352 @@
+{% extends "base.html" %}
+
+{% block title %}Water Potability Prediction - Results{% endblock %}
+
+{% block content %}
+<div class="row fade-in">
+    <div class="col-12">
+        <div class="alert alert-success text-center shadow-lg border-0" role="alert">
+            <h2><i class="fas fa-check-circle me-2"></i>Analysis Complete!</h2>
+            <p class="mb-0 fs-5">Water potability prediction has been successfully completed.</p>
+        </div>
+    </div>
+</div>
+
+<div class="row g-4">
+    <div class="col-lg-6 slide-in">
+        <div class="card border-0 shadow h-100">
+            <div class="card-header bg-gradient bg-primary text-white">
+                <h3 class="mb-0"><i class="fas fa-eye me-2"></i>Prediction Result</h3>
+            </div>
+            <div class="card-body text-center d-flex flex-column justify-content-center align-items-center">
+                <div class="prediction-result">{{ predicted_label }}</div>
+                <p class="lead mt-3">Predicted Water Potability</p>
+                <p class="text-muted">Based on the analysis of water quality parameters, the water sample is predicted to be <strong>{{ predicted_label.lower() }}</strong> for drinking.</p>
+                
+                <div class="mt-4 w-100">
+                    <h5 class="text-start mb-3">Probability Distribution</h5>
+                    <div class="d-flex justify-content-between mb-2">
+                        <span>Potable</span>
+                        <span>{{ "%.1f"|format(safe_prob*100) }}%</span>
+                    </div>
+                    <div class="progress mb-4">
+                        <div class="progress-bar bg-success" role="progressbar" style="width: {{ safe_prob*100 }}%" aria-valuenow="{{ safe_prob*100 }}" aria-valuemin="0" aria-valuemax="100">
+                            {{ "%.1f"|format(safe_prob*100) }}%
+                        </div>
+                    </div>
+                    
+                    <div class="d-flex justify-content-between mb-2">
+                        <span>Non-Potable</span>
+                        <span>{{ "%.1f"|format(unsafe_prob*100) }}%</span>
+                    </div>
+                    <div class="progress">
+                        <div class="progress-bar bg-danger" role="progressbar" style="width: {{ unsafe_prob*100 }}%" aria-valuenow="{{ unsafe_prob*100 }}" aria-valuemin="0" aria-valuemax="100">
+                            {{ "%.1f"|format(unsafe_prob*100) }}%
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+    
+    <div class="col-lg-6 slide-in">
+        <div class="card border-0 shadow h-100">
+            <div class="card-header bg-gradient bg-info text-white">
+                <h3 class="mb-0"><i class="fas fa-tachometer-alt me-2"></i>Model Performance</h3>
+            </div>
+            <div class="card-body">
+                <div class="chart-container">
+                    <canvas id="metricsChart"></canvas>
+                </div>
+                
+                <div class="mt-4">
+                    <h5><i class="fas fa-lightbulb me-2 text-warning"></i>Interpretation</h5>
+                    <p class="mb-0">
+                        The model achieved an accuracy of <strong>{{ "%.1f"|format(accuracy) }}%</strong> in predicting water potability.
+                        Higher values indicate better model performance.
+                    </p>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<div class="row mt-4 g-4">
+    <div class="col-12 slide-in">
+        <div class="card border-0 shadow">
+            <div class="card-header bg-gradient bg-warning text-dark">
+                <h3 class="mb-0"><i class="fas fa-chart-bar me-2"></i>pH Distribution</h3>
+            </div>
+            <div class="card-body visualization-container">
+                <div class="chart-container">
+                    <canvas id="phChart"></canvas>
+                </div>
+            </div>
+        </div>
+    </div>
+    
+    <div class="col-12 slide-in">
+        <div class="card border-0 shadow">
+            <div class="card-header bg-gradient bg-success text-white">
+                <h3 class="mb-0"><i class="fas fa-link me-2"></i>Feature Correlation</h3>
+            </div>
+            <div class="card-body visualization-container">
+                <div class="chart-container">
+                    <canvas id="correlationChart"></canvas>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<div class="row mt-5">
+    <div class="col-12 text-center">
+        <a href="{{ url_for('index') }}" class="btn btn-primary btn-lg shadow">
+            <i class="fas fa-redo me-2"></i>Analyze Another Dataset
+        </a>
+        <a href="{{ url_for('sample_data') }}" class="btn btn-info btn-lg shadow ms-3">
+            <i class="fas fa-download me-2"></i>Download Sample Data
+        </a>
+    </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+    // Parse chart data
+    const chartData = {{ chart_data|safe }};
+    
+    // Theme change listener
+    window.addEventListener('themeChange', function(e) {
+        const theme = e.detail;
+        updateChartColors(theme);
+    });
+    
+    // Function to get chart colors based on theme
+    function getChartColors(theme) {
+        if (theme === 'dark') {
+            return {
+                backgroundColor: '#1e293b',
+                borderColor: '#334155',
+                textColor: '#e2e8f0',
+                gridColor: '#334155'
+            };
+        } else {
+            return {
+                backgroundColor: '#ffffff',
+                borderColor: '#e2e8f0',
+                textColor: '#1e293b',
+                gridColor: '#e2e8f0'
+            };
+        }
+    }
+    
+    // Function to update chart colors when theme changes
+    function updateChartColors(theme) {
+        const colors = getChartColors(theme);
+        Chart.defaults.color = colors.textColor;
+        Chart.defaults.borderColor = colors.borderColor;
+    }
+    
+    // Set initial chart colors
+    const initialTheme = document.documentElement.getAttribute('data-theme') || 'light';
+    updateChartColors(initialTheme);
+    
+    // Create Metrics Chart
+    const metricsCtx = document.getElementById('metricsChart').getContext('2d');
+    const metricsChart = new Chart(metricsCtx, {
+        type: 'bar',
+        data: {
+            labels: chartData.metrics.labels,
+            datasets: [{
+                label: 'Performance Metrics (%)',
+                data: chartData.metrics.values,
+                backgroundColor: [
+                    'rgba(37, 99, 235, 0.7)',
+                    'rgba(16, 185, 129, 0.7)',
+                    'rgba(245, 158, 11, 0.7)',
+                    'rgba(239, 68, 68, 0.7)'
+                ],
+                borderColor: [
+                    'rgba(37, 99, 235, 1)',
+                    'rgba(16, 185, 129, 1)',
+                    'rgba(245, 158, 11, 1)',
+                    'rgba(239, 68, 68, 1)'
+                ],
+                borderWidth: 1
+            }]
+        },
+        options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            plugins: {
+                legend: {
+                    display: false
+                },
+                tooltip: {
+                    callbacks: {
+                        label: function(context) {
+                            return `${context.dataset.label}: ${context.parsed.y}%`;
+                        }
+                    }
+                }
+            },
+            scales: {
+                y: {
+                    beginAtZero: true,
+                    max: 100,
+                    ticks: {
+                        callback: function(value) {
+                            return value + '%';
+                        }
+                    }
+                }
+            }
+        }
+    });
+    
+    // Create pH Distribution Chart
+    const phCtx = document.getElementById('phChart').getContext('2d');
+    
+    // Process pH data for histogram
+    const phData = chartData.ph_distribution;
+    const phCounts = Array(10).fill(0);
+    const phLabels = Array.from({length: 10}, (_, i) => (6.5 + i * 0.2).toFixed(1));
+    const phMin = 6.5;
+    const phMax = 8.5;
+    const binWidth = (phMax - phMin) / 10;
+    
+    phData.forEach(value => {
+        if (value >= phMin && value <= phMax) {
+            const binIndex = Math.min(Math.floor((value - phMin) / binWidth), 9);
+            phCounts[binIndex]++;
+        }
+    });
+    
+    const phChart = new Chart(phCtx, {
+        type: 'bar',
+        data: {
+            labels: phLabels,
+            datasets: [{
+                label: 'Frequency',
+                data: phCounts,
+                backgroundColor: 'rgba(56, 189, 248, 0.7)',
+                borderColor: 'rgba(56, 189, 248, 1)',
+                borderWidth: 1
+            }]
+        },
+        options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            plugins: {
+                legend: {
+                    display: false
+                }
+            },
+            scales: {
+                y: {
+                    beginAtZero: true,
+                    title: {
+                        display: true,
+                        text: 'Frequency'
+                    }
+                },
+                x: {
+                    title: {
+                        display: true,
+                        text: 'pH Level'
+                    }
+                }
+            }
+        }
+    });
+    
+    // Create Correlation Chart
+    const corrCtx = document.getElementById('correlationChart').getContext('2d');
+    
+    // Process correlation data
+    const correlationData = [];
+    const correlationColors = [];
+    
+    chartData.correlation.forEach(item => {
+        correlationData.push({
+            x: item.x,
+            y: item.y,
+            v: item.v
+        });
+        
+        // Color based on correlation value
+        const alpha = Math.abs(item.v);
+        if (item.v > 0) {
+            correlationColors.push(`rgba(16, 185, 129, ${alpha})`); // Green for positive
+        } else {
+            correlationColors.push(`rgba(239, 68, 68, ${alpha})`); // Red for negative
+        }
+    });
+    
+    const correlationChart = new Chart(corrCtx, {
+        type: 'scatter',
+        data: {
+            datasets: [{
+                label: 'Correlation',
+                data: correlationData,
+                backgroundColor: correlationColors,
+                borderColor: 'rgba(255, 255, 255, 0.2)',
+                borderWidth: 1,
+                radius: 15
+            }]
+        },
+        options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            plugins: {
+                legend: {
+                    display: false
+                },
+                tooltip: {
+                    callbacks: {
+                        label: function(context) {
+                            return `Correlation: ${context.raw.v.toFixed(2)}`;
+                        },
+                        title: function(context) {
+                            return `${context[0].raw.x} vs ${context[0].raw.y}`;
+                        }
+                    }
+                }
+            },
+            scales: {
+                x: {
+                    type: 'category',
+                    labels: chartData.labels,
+                    title: {
+                        display: true,
+                        text: 'Features'
+                    },
+                    grid: {
+                        display: false
+                    }
+                },
+                y: {
+                    type: 'category',
+                    labels: chartData.labels,
+                    title: {
+                        display: true,
+                        text: 'Features'
+                    },
+                    grid: {
+                        display: false
+                    }
+                }
+            }
+        }
+    });
+    
+    // Add animation delays for staggered effect
+    document.addEventListener('DOMContentLoaded', function() {
+        const elements = document.querySelectorAll('.slide-in');
+        elements.forEach((element, index) => {
+            element.style.animationDelay = `${index * 0.1}s`;
+        });
+    });
+</script>
+{% endblock %}
